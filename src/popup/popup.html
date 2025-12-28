@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>Process KB</title>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="row">
+        <div class="title">Process KB</div>
+        <a class="link" href="#" id="openOptions">Options</a>
+      </div>
+
+      <label class="label" for="prefixSelect">Prefix</label>
+      <select id="prefixSelect"></select>
+
+      <div class="buttons">
+        <button id="saveBtn">Save .md</button>
+        <button id="copyBtn" class="secondary">Copy</button>
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <details class="preview">
+        <summary>Preview</summary>
+        <textarea id="previewArea" spellcheck="false" placeholder="Markdown preview will appear here (after Copy or if Save fails)."></textarea>
+      </details>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

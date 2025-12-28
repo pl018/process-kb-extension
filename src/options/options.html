@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Process KB Options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Process KB Options</h1>
+
+      <section class="card">
+        <h2>Download folder</h2>
+        <p class="hint">Files will be saved under your Downloads folder, inside this subfolder.</p>
+        <div class="row">
+          <input id="downloadSubdir" placeholder="process-kb" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Prefixes</h2>
+        <p class="hint">These become the first segment of the filename: <code>prefix__YYYY-MM-DD__domain__slug.md</code></p>
+
+        <div class="row">
+          <input id="newPrefix" placeholder="e.g. blog" />
+          <button id="addPrefix">Add</button>
+        </div>
+
+        <ul id="prefixList" class="list"></ul>
+
+        <div class="row">
+          <label for="defaultPrefix">Default prefix</label>
+          <select id="defaultPrefix"></select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Formatting</h2>
+        <label class="check">
+          <input type="checkbox" id="includeFrontmatter" />
+          <span>Include YAML frontmatter (title/source/date)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="stripImages" />
+          <span>Strip images</span>
+        </label>
+      </section>
+
+      <div class="footer">
+        <button id="save">Save</button>
+        <span id="status" class="status"></span>
+      </div>
+    </div>
+
+    <script src="options.js"></script>
+  </body>
+</html>
