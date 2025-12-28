@@ -32,6 +32,10 @@ Filenames look like:
 
 ## Notes / Limitations
 
-- Extraction is heuristic (article/main/scored containers). It should avoid nav/sidebars/footers on most blog posts.
-- Some JS-heavy docs sites may still produce imperfect results. If you see very short output, try reloading or scrolling to let the page finish rendering, then run again.
+- Extraction is intentionally simple and tag-driven:
+  - Picks a root container in priority order: `article` → `main` → `body`
+  - Removes obvious chrome: `nav`, `header`, `footer`, `aside`
+  - Emits only: headings (`h1`/`h2`/`h3`), paragraphs (`p`), and lists (`ul`/`ol`)
+- Some pages include inline “cards” (e.g. a stats block inside the flow of content). Those may still come through because this approach avoids aggressive “junk” heuristics by design.
+- Some JS-heavy sites may produce imperfect results if content hasn’t rendered yet. If you see very short output, try reloading or scrolling to let the page finish rendering, then run again.
 - If a filename already exists, Chrome may auto-rename the download with `(1)`, `(2)`, etc., depending on your browser settings.
