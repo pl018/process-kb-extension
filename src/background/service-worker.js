@@ -28,58 +28,41 @@ async function extractFromActiveTab(stripImages) {
     args: [stripImages],
     func: (stripImages) => {
       function removeJunk(root) {
-        // Comprehensive list of elements to remove
+        // More targeted list - avoid wildcards that might catch content
         const selectors = [
-          // Navigation and structure
-          "nav", "header", "footer", "aside",
+          // Navigation and structure (but not article/main/content)
+          "nav", "header:not(article header):not(main header)", "footer", "aside",
           "[role=banner]", "[role=navigation]", "[role=contentinfo]", "[role=complementary]",
-          ".nav", ".navbar", ".navigation", ".header", ".footer", ".sidebar", ".side-bar",
-          ".toc", ".table-of-contents", ".breadcrumbs", ".breadcrumb",
+          ".navbar", ".site-header", ".site-footer", ".sidebar",
+          ".breadcrumbs", ".breadcrumb",
 
-          // Ads and promotions
-          ".ads", ".advert", ".ad", ".advertisement", ".promo", ".promotion", ".sponsored",
-          "[class*='advertisement']", "[id*='advertisement']",
+          // Ads (specific selectors only)
+          ".ads", ".advertisement", "#ads", "#advertisement",
 
-          // Subscription and CTAs
-          ".subscribe", ".subscription", ".newsletter", ".signup", ".sign-up", ".cta",
-          "[class*='subscribe']", "[class*='newsletter']", "[class*='signup']",
+          // Social and sharing (specific)
+          ".share-buttons", ".social-share", ".sharing-buttons",
 
-          // Social and sharing
-          ".share", ".social", ".sharing", ".social-share", ".share-buttons",
-          "[class*='share']", "[class*='social']",
-
-          // Comments
-          ".comments", ".comment", ".comment-section", "#comments", "[class*='comment']",
+          // Comments (specific)
+          ".comments-section", ".comment-list", "#comments",
 
           // Cookies and consent
-          ".cookie", ".cookies", ".cookie-banner", ".consent", ".gdpr",
+          ".cookie-banner", ".cookie-consent", ".gdpr-banner",
 
-          // Related content
-          ".related", ".recommended", ".suggestions", ".more-stories",
-          "[class*='related']", "[class*='recommend']",
+          // Forms (but not in article content)
+          "nav form", "header form", "footer form",
+          "input[type=search]", "input[type=email]:not(article input):not(main input)",
 
-          // Forms and interactive elements
-          "form", "button:not(pre button)", "input", "select", "textarea",
-
-          // Author/meta (often duplicated)
-          ".author-bio", ".byline:first-of-type", ".meta:first-of-type"
+          // Script/style elements
+          "script", "style", "noscript"
         ];
 
         for (const sel of selectors) {
-          root.querySelectorAll(sel).forEach(el => el.remove());
-        }
-
-        // Remove elements with very high link density (likely navigation)
-        root.querySelectorAll("*").forEach(el => {
-          const text = (el.innerText || "").trim();
-          const textLen = text.length;
-          if (textLen > 0 && textLen < 300) {
-            const linkText = Array.from(el.querySelectorAll("a")).map(a => (a.innerText||"")).join("");
-            const linkRatio = linkText.length / textLen;
-            // If >70% of text is links and it's short, probably navigation
-            if (linkRatio > 0.7) el.remove();
+          try {
+            root.querySelectorAll(sel).forEach(el => el.remove());
+          } catch (e) {
+            // Skip invalid selectors
           }
-        });
+        }
 
         // Remove empty elements
         root.querySelectorAll("*").forEach(el => {
@@ -222,6 +205,26 @@ async function extractFromActiveTab(stripImages) {
         }
         return out;
       }
+      function cleanupMarkdown(md) {
+        // Light cleanup - only remove obvious navigation artifacts
+        let lines = md.split("\n");
+        let cleaned = [];
+
+        for (let i = 0; i < lines.length; i++) {
+          let line = lines[i];
+
+          // Only skip very short standalone links that are clearly navigation
+          if (/^\[.{0,3}\]\(.{0,10}\)$/.test(line.trim())) {
+            // Like [/](/) or [x](/x) - single char or symbol links
+            continue;
+          }
+
+          cleaned.push(line);
+        }
+
+        return cleaned.join("\n");
+      }
+
       function htmlToMarkdown(html, options = {}) {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const body = doc.body;
@@ -236,6 +239,7 @@ async function extractFromActiveTab(stripImages) {
         }
         md = normalizeWhitespace(md);
         md = md.replace(/\n{3,}/g, "\n\n").trim() + "\n";
+        md = cleanupMarkdown(md);
         return md;
       }
 
