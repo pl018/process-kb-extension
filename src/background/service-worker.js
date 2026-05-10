@@ -28,147 +28,188 @@ async function extractFromActiveTab(stripImages) {
     args: [stripImages],
     func: (stripImages) => {
       // ============================================================
+      // SIMPLE TAG-DRIVEN EXTRACTION (no scoring, no broad class nuking)
+      // ============================================================
+      // Keep: headings, paragraphs, lists
+      // Drop: nav/header/footer/aside and other obvious chrome
+      {
+        const url = location.href;
+        const title = document.title || "";
+
+        const root =
+          document.querySelector("article") ||
+          document.querySelector("main") ||
+          document.body;
+
+        const container = (root || document.body).cloneNode(true);
+        container
+          .querySelectorAll(
+            [
+              "nav",
+              "header",
+              "footer",
+              "aside",
+              "[role=banner]",
+              "[role=navigation]",
+              "[role=contentinfo]",
+              "[role=complementary]",
+              "script",
+              "style",
+              "noscript",
+              "iframe",
+              "svg",
+              "canvas",
+              "form",
+              "button",
+              "input",
+              "textarea",
+              "select",
+            ].join(",")
+          )
+          .forEach((el) => el.remove());
+
+        const clean = (s) =>
+          (s || "")
+            .replace(/\u00a0/g, " ")
+            .replace(/[ \t]+\n/g, "\n")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+
+        function ulToMd(ul) {
+          const items = Array.from(ul.children).filter(
+            (ch) => (ch.tagName || "").toLowerCase() === "li"
+          );
+          const lines = [];
+          for (const li of items) {
+            const txt = clean(li.innerText || li.textContent || "");
+            if (!txt) continue;
+            const formatted = txt
+              .split("\n")
+              .map((l, idx) => (idx === 0 ? `- ${l}` : `  ${l}`));
+            lines.push(formatted.join("\n"));
+          }
+          return lines.join("\n");
+        }
+
+        function olToMd(ol) {
+          const items = Array.from(ol.children).filter(
+            (ch) => (ch.tagName || "").toLowerCase() === "li"
+          );
+          const lines = [];
+          for (let i = 0; i < items.length; i++) {
+            const li = items[i];
+            const txt = clean(li.innerText || li.textContent || "");
+            if (!txt) continue;
+            const formatted = txt
+              .split("\n")
+              .map((l, idx) => (idx === 0 ? `${i + 1}. ${l}` : `   ${l}`));
+            lines.push(formatted.join("\n"));
+          }
+          return lines.join("\n");
+        }
+
+        const blocks = Array.from(
+          container.querySelectorAll("h1,h2,h3,p,ul,ol")
+        );
+        const parts = [];
+
+        for (const el of blocks) {
+          const tag = (el.tagName || "").toLowerCase();
+          if (tag === "h1") {
+            const t = clean(el.innerText || el.textContent || "");
+            if (t) parts.push(`# ${t}`);
+          } else if (tag === "h2") {
+            const t = clean(el.innerText || el.textContent || "");
+            if (t) parts.push(`## ${t}`);
+          } else if (tag === "h3") {
+            const t = clean(el.innerText || el.textContent || "");
+            if (t) parts.push(`### ${t}`);
+          } else if (tag === "p") {
+            const t = clean(el.innerText || el.textContent || "");
+            if (t) parts.push(t);
+          } else if (tag === "ul") {
+            const md = ulToMd(el);
+            if (md) parts.push(md);
+          } else if (tag === "ol") {
+            const md = olToMd(el);
+            if (md) parts.push(md);
+          }
+        }
+
+        const markdown = parts.join("\n\n").trim() + "\n";
+        const status = {
+          method: "tags:h1,h2,h3,p,ul,ol",
+          textLength: markdown.trim().length,
+        };
+
+        return { title, url, markdown, status };
+      }
+
+      // ============================================================
       // PHASE 1: DOM CLEANUP - Remove junk elements before extraction
       // ============================================================
       function removeJunk(root) {
         const selectors = [
-          // Navigation and layout
+          // Structural chrome
           "nav",
-          "header",
           "footer",
           "aside",
+          // Keep in-article headers (titles/subtitles) — remove only outer headers
+          "header:not(article header):not(main header):not([role=main] header)",
           "[role=banner]",
           "[role=navigation]",
           "[role=contentinfo]",
           "[role=complementary]",
-          ".navbar",
-          ".nav",
-          ".site-header",
-          ".site-footer",
-          ".sidebar",
-          ".menu",
-          ".breadcrumbs",
-          ".breadcrumb",
-          ".pagination",
 
-          // Ads and promotions
-          ".ads",
-          ".ad",
-          ".advertisement",
-          ".advert",
-          ".promo",
-          ".sponsor",
-          "[class*='ad-']",
-          "[class*='-ad']",
-          "[id*='ad-']",
-          "[id*='-ad']",
+          // Generic “noise” buckets (intentionally broad, not site-specific)
+          "[class*='breadcrumb' i]",
+          "[class*='pagination' i]",
+          "[class*='cookie' i]",
+          "[class*='consent' i]",
+          "[class*='modal' i]",
+          "[class*='popup' i]",
+          "[class*='overlay' i]",
 
-          // Social and sharing
-          ".share",
-          ".sharing",
-          ".social",
-          ".share-buttons",
-          ".social-share",
-          ".like-button",
-          ".likes",
-          ".reactions",
-          ".upvote",
-          ".downvote",
-          "[class*='share']",
-          "[class*='social']",
+          // Ads / promos / newsletters / subscriptions
+          "[class*='ad' i]",
+          "[id*='ad' i]",
+          "[class*='advert' i]",
+          "[class*='promo' i]",
+          "[class*='sponsor' i]",
+          "[class*='subscribe' i]",
+          "[id*='subscribe' i]",
+          "[class*='newsletter' i]",
+          "[class*='signup' i]",
 
-          // Comments
-          ".comments",
-          ".comment",
-          ".comment-section",
-          ".comment-list",
-          ".responses",
-          "#comments",
-          "#disqus",
-          ".disqus",
+          // Social + comments (broad but generic)
+          "[class*='share' i]",
+          "[id*='share' i]",
+          "[class*='social' i]",
+          "[class*='like' i]",
+          "[class*='reaction' i]",
+          "[class*='comment' i]",
+          "[id*='comment' i]",
+          "[aria-label*='comment' i]",
+          "[aria-label*='reply' i]",
+          "[aria-label*='share' i]",
+          "[aria-label*='like' i]",
+          "[aria-label*='subscribe' i]",
 
-          // Subscription and newsletter
-          ".subscribe",
-          ".subscription",
-          ".newsletter",
-          ".signup",
-          ".paywall",
-          ".premium-content",
-          ".member-only",
-          "[class*='subscribe']",
-          "[class*='newsletter']",
+          // Search UI (but not content)
+          "nav form",
+          "header form",
+          "footer form",
+          "form[role=search]",
+          "input[type=search]",
 
-          // Author/profile cards (but not inline author mentions)
-          ".author-card",
-          ".author-box",
-          ".bio-card",
-          ".profile-card",
-          ".contributor",
-          ".writer-info",
-
-          // Related content
-          ".related",
-          ".recommended",
-          ".more-posts",
-          ".also-like",
-          ".trending",
-          ".popular",
-          ".featured",
-
-          // Modals and popups
-          ".modal",
-          ".popup",
-          ".overlay",
-          ".lightbox",
-          ".dialog",
-          "[class*='modal']",
-          "[class*='popup']",
-
-          // Cookies and consent
-          ".cookie",
-          ".cookies",
-          ".cookie-banner",
-          ".consent",
-          ".gdpr",
-
-          // Forms and inputs
-          "form:not(article form)",
-          "button",
-          "input",
-          "select",
-          "textarea",
-
-          // Script/style/meta
+          // Always safe to remove
           "script",
           "style",
           "noscript",
           "iframe",
           "svg",
-
-          // Substack-specific
-          ".feed",
-          ".feed-item",
-          ".note-card",
-          ".post-preview",
-          "[class*='feed']",
-          "[class*='note-']",
-          ".restack",
-          ".restacks",
-          "[class*='restack']",
-          ".subscribe-widget",
-          ".subscription-widget",
-          ".profile-hover-card",
-          ".user-hover-card",
-
-          // Medium-specific
-          ".postActionsBar",
-          ".js-postActionsBar",
-          ".metabar",
-          ".responsesWrapper",
-          ".postRelatedContent",
-
-          // Generic noise
-          ".skip-link",
+          "canvas",
+          // Generic hidden helpers
           ".sr-only",
           ".visually-hidden",
           "[aria-hidden='true']",
@@ -207,174 +248,82 @@ async function extractFromActiveTab(stripImages) {
       // ============================================================
       // PHASE 2: CONTENT SCORING - Find the main article container
       // ============================================================
-
-      // Count text-heavy blocks (works for CSS-styled apps without semantic HTML)
-      function countTextBlocks(el) {
-        const paragraphs = el.querySelectorAll("p").length;
-        let textDivs = 0;
-        el.querySelectorAll("div, span").forEach((div) => {
-          const directText = Array.from(div.childNodes)
-            .filter((n) => n.nodeType === Node.TEXT_NODE)
-            .map((n) => n.textContent || "")
-            .join("")
-            .trim();
-          if (directText.length > 50) textDivs++;
-        });
-        return paragraphs + Math.floor(textDivs / 3);
-      }
-
       function scoreElement(el) {
+        // Simple, generic scoring: reward text + paragraphs + headings; penalize link-heavy blocks.
         const text = (el.innerText || "").trim();
-        if (text.length < 300) return -1000;
+        if (text.length < 200) return 0;
 
         const pCount = el.querySelectorAll("p").length;
-        const textBlocks = countTextBlocks(el);
-        const h1Count = el.querySelectorAll("h1").length;
-        const h2Count = el.querySelectorAll("h2").length;
         const headingCount = el.querySelectorAll(
           "h1, h2, h3, h4, h5, h6"
         ).length;
         const liCount = el.querySelectorAll("li").length;
-        const codeCount = el.querySelectorAll("pre, code").length;
 
-        // Calculate link density
         const links = el.querySelectorAll("a");
         const linkText = Array.from(links)
-          .map((a) => a.innerText || "")
+          .map((a) => (a.innerText || "").trim())
           .join(" ")
           .trim();
-        const linkDensity = linkText.length / Math.max(1, text.length);
+        const linkLen = linkText.length;
+        const textLen = text.length;
+        const linkPenalty = linkLen / Math.max(1, textLen);
 
-        // Detect feed/timeline patterns
-        const articleCount = el.querySelectorAll("article").length;
-        const isFeedLike = articleCount > 2;
+        const htmlLen = (el.innerHTML || "").length;
+        const density = textLen / Math.max(1, htmlLen);
 
-        // Base score on text length
-        let score = text.length;
+        let score =
+          textLen +
+          pCount * 200 +
+          headingCount * 150 +
+          liCount * 50 +
+          density * 500 -
+          linkPenalty * 1500;
 
-        // Reward article structure (semantic HTML bonus)
-        if (h1Count >= 1 && h2Count >= 2) {
-          score += 3000;
-        } else if (h1Count === 1) {
-          score += 500;
-        }
-
-        // Reward content elements (textBlocks helps CSS-styled apps)
-        score += textBlocks * 80;
-        score += pCount * 50;
-        score += headingCount * 100;
-        score += liCount * 20;
-        score += codeCount * 30;
-
-        // Penalties
-        score -= linkDensity * 2000;
-        if (isFeedLike) score -= 5000;
-        if (links.length > 50) score -= 1000;
+        // Penalize feed-like containers (lots of nested articles)
+        const nestedArticles = el.querySelectorAll("article").length;
+        if (nestedArticles > 2) score -= 3000;
 
         return score;
       }
 
-      function hasArticleStructure(el) {
-        const h1 = el.querySelectorAll("h1").length;
-        const h2 = el.querySelectorAll("h2").length;
-        const p = el.querySelectorAll("p").length;
-        const textBlocks = countTextBlocks(el);
-        const text = (el.innerText || "").trim();
-
-        // Path A: Semantic HTML (h1 + h2s + paragraphs)
-        const hasSemantic = h1 >= 1 && h2 >= 2 && p >= 3;
-
-        // Path B: CSS-styled apps (substantial text in blocks)
-        const hasTextContent = text.length > 2000 && textBlocks >= 5;
-
-        return (hasSemantic || hasTextContent) && text.length > 1000;
-      }
-
       function pickMainCandidate(doc) {
         const candidates = [];
-        const add = (el, reason, bonus = 0) => {
-          if (el && !candidates.some((c) => c.el === el)) {
-            const score = scoreElement(el) + bonus;
-            candidates.push({ el, reason, score });
-          }
+        const add = (el, reason) => {
+          if (!el) return;
+          candidates.push({ el, reason, score: scoreElement(el) });
         };
 
-        // Check if body has article structure (simple blogs)
-        if (hasArticleStructure(doc.body)) {
-          add(doc.body, "body-article", 2000);
-        }
+        // Prefer semantic containers when they exist
+        add(doc.querySelector("article"), "article");
+        add(doc.querySelector("main"), "main");
+        add(doc.querySelector("[role=main]"), "role=main");
 
-        // Priority: Look for single article containers
-        const articles = doc.querySelectorAll("article");
-        if (articles.length === 1) {
-          add(articles[0], "single-article", 1500);
-        }
-
-        // Standard content selectors
-        const prioritySelectors = [
-          ".post-content",
-          ".article-content",
+        // Generic “common” containers (not site-specific)
+        const common = [
+          ".content",
+          ".post",
+          ".article",
           ".entry-content",
-          ".post-body",
-          ".article-body",
-          ".story-body",
-          ".blog-post",
-          ".blog-content",
           ".markdown-body",
-          ".prose",
-          ".rich-text",
-          "[itemprop='articleBody']",
-          "[class*='articleBody']",
-          ".content-body",
-          ".main-content",
+          ".docs",
+          ".documentation",
+          ".doc",
         ];
-        for (const sel of prioritySelectors) {
-          const el = doc.querySelector(sel);
-          if (el) add(el, sel, 1000);
-        }
+        for (const sel of common) add(doc.querySelector(sel), sel);
 
-        // Fallback selectors
-        add(doc.querySelector("article"), "article", 500);
-        add(doc.querySelector("main"), "main", 500);
-        add(doc.querySelector("[role=main]"), "role=main", 300);
-        add(doc.querySelector(".content"), ".content");
-        add(doc.querySelector(".post"), ".post");
-
-        // Heuristic scoring of all potential containers
+        // Heuristic: best-scoring among likely containers
         const pool = Array.from(
           doc.querySelectorAll("article, main, section, div")
         )
-          .filter((el) => {
-            const text = (el.innerText || "").trim();
-            return text.length >= 500;
-          })
-          .slice(0, 150);
+          .filter((el) => (el.innerText || "").trim().length >= 400)
+          .slice(0, 200);
 
+        let best = { el: null, reason: "scored", score: 0 };
         for (const el of pool) {
-          add(el, "scored");
+          const s = scoreElement(el);
+          if (s > best.score) best = { el, reason: "scored", score: s };
         }
-
-        // Also add body as fallback
-        add(doc.body, "body-fallback");
-
-        // Sort by score
-        candidates.sort((a, b) => b.score - a.score);
-
-        // Prefer children only if parent lacks structure AND child is much better
-        for (let i = 0; i < candidates.length; i++) {
-          const parent = candidates[i];
-          if (hasArticleStructure(parent.el)) continue;
-
-          for (let j = i + 1; j < candidates.length; j++) {
-            const child = candidates[j];
-            if (
-              parent.el.contains(child.el) &&
-              child.score > parent.score * 0.8
-            ) {
-              parent.score -= 200;
-            }
-          }
-        }
+        if (best.el) candidates.push(best);
 
         candidates.sort((a, b) => b.score - a.score);
         return candidates[0] || { el: doc.body, reason: "body", score: 0 };
@@ -649,9 +598,8 @@ async function extractFromActiveTab(stripImages) {
           // Social actions
           /^\d+\s*(Likes?|Comments?|Replies?|Shares?|Restacks?|Views?)[\s∙]*/i,
 
-          // URL-only lines that look like CDN/image URLs (avatars, etc)
-          /^(https?:\/\/)?substackcdn\.com/i,
-          /^(https?:\/\/)?substack\.com\/profile/i,
+          // URL-only lines that look like asset/profile/tracking URLs
+          /^https?:\/\/\S*(?:avatar|gravatar|profile|user|cdn|analytics|doubleclick)\S*$/i,
 
           // Empty brackets or parentheses
           /^\[\s*\]$/,
@@ -672,8 +620,6 @@ async function extractFromActiveTab(stripImages) {
         // Link patterns to convert to plain text
         const stripLinkPatterns = [
           /\[([^\]]*)\]\(\/?@[^)]+\)/g, // Profile links
-          /\[([^\]]*)\]\(\/note\/[^)]+\)/g, // Note links
-          /\[([^\]]*)\]\(\/profile\/[^)]+\)/g, // Profile links
           /\[([^\]]*)\]\(\/#[^)]*\)/g, // Anchor-only links
         ];
 
@@ -774,6 +720,9 @@ async function extractFromActiveTab(stripImages) {
       doc
         .querySelectorAll("script, style, noscript, svg, canvas")
         .forEach((el) => el.remove());
+
+      // Pre-clean document so scoring doesn't get distracted by navigation/comments/etc.
+      removeJunk(doc);
 
       // Find main content
       const chosen = pickMainCandidate(doc);

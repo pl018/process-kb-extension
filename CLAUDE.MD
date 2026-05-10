@@ -22,8 +22,6 @@ process-kb-extension/
 ├── src/
 │   ├── background/
 │   │   └── service-worker.js    # Background service worker (extraction logic)
-│   ├── content/
-│   │   └── extract.js           # Content script (DOM parsing)
 │   ├── popup/
 │   │   ├── popup.html          # Extension popup UI
 │   │   ├── popup.css           # Popup styling
@@ -46,23 +44,22 @@ process-kb-extension/
 ## Core Functionality
 
 ### 1. HTML Extraction
-**Location**: `src/background/service-worker.js` (lines 30-362)
+**Location**: `src/background/service-worker.js` (injected function inside `extractFromActiveTab()`)
 
-The extension uses a sophisticated content detection algorithm that works across different website architectures:
+The extension uses a **simple, tag-driven extractor** (optimized for “just give me the text”):
 
-- **Semantic HTML sites** (blogs, documentation): Detects H1 + H2 structure
-- **CSS-styled apps** (Substack, Medium): Counts text-heavy div blocks
-- **Junk removal**: Strips navigation, comments, social widgets, ads
-- **Scoring algorithm**: Ranks containers by content quality
+- **Root selection**: `article` → `main` → `body`
+- **Chrome removal**: removes obvious UI containers like `nav`, `header`, `footer`, `aside` (plus a few form/media tags)
+- **Kept content tags**: headings (`h1`/`h2`/`h3`), paragraphs (`p`), lists (`ul`/`ol`)
+- **Deliberately avoids** broad class-based “junk” heuristics (e.g. selectors like `[class*="ad"]`) to prevent deleting real content on sites like Substack.
 
 ### 2. Markdown Conversion
-**Location**: `src/background/service-worker.js` (lines 365-750)
+**Location**: `src/background/service-worker.js`
 
-Converts HTML to clean Markdown:
-- Headings, paragraphs, lists, code blocks
-- Links and images (optional stripping)
-- Blockquotes and tables
-- Post-processing cleanup (removes navigation artifacts, profile links)
+Current conversion is **direct serialization** from the kept tags:
+- `h1`/`h2`/`h3` → `#`/`##`/`###`
+- `p` → paragraph blocks
+- `ul`/`ol` → Markdown lists
 
 ### 3. File Naming
 **Location**: `src/shared/util.js`
@@ -85,10 +82,7 @@ Configurable via Options page (`chrome://extensions` → Details → Extension o
 
 See [`.docs/html-extraction-improvements.md`](.docs/html-extraction-improvements.md) for detailed discussion of extraction challenges and solutions.
 
-**Summary**: The extension handles most blog posts and articles well but struggled with:
-1. **Social feed noise** (Substack feeds, related posts, comments) - **SOLVED** via aggressive junk removal
-2. **CSS-styled React apps** (no semantic HTML tags) - **SOLVED** via two-path detection
-3. **Mixed content types** (proper article structure vs small widgets) - **SOLVED** via enhanced scoring
+**Summary**: The extension is intentionally conservative. It may include the occasional inline “card” (e.g. stats blocks) because it does not try to aggressively identify and remove ads/promos by class-name heuristics.
 
 Refer to the improvements document for implementation details, testing results, and future enhancement ideas.
 
